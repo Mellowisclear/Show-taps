@@ -1,40 +1,92 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCTouchDispatcher.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/MenuLayer.hpp>
+#include <Geode/ui/OverlayManager.hpp>
+#include <algorithm>
+#include <unordered_map>
 
 using namespace geode::prelude;
 
-class TapCircle : public CCNode {
+// Lingkaran tap: tanpa animasi, tetap tampil selama jari menahan layar
+class TapIndicator : public CCNode {
 protected:
-	CCDrawNode* m_draw = nullptr;
-	float m_time = 0.f;
-	float m_duration = 0.35f;
-	float m_radius = 30.f;
-	float m_stroke = 1.f;
-	float m_opacity = 1.f;
-	bool m_fill = false;
-	ccColor3B m_color = { 255, 255, 255 };
-
 	bool init() {
 		if (!CCNode::init()) return false;
 
 		auto mod = Mod::get();
-		m_fill = mod->getSettingValue<bool>("fill");
-		m_radius = 30.f * static_cast<float>(mod->getSettingValue<double>("tap-scale"));
-		m_stroke = static_cast<float>(mod->getSettingValue<double>("outline-stroke"));
-		m_opacity = static_cast<float>(mod->getSettingValue<int64_t>("tap-opacity")) / 100.f;
-		m_color = mod->getSettingValue<ccColor3B>("tap-color");
+		bool fill = mod->getSettingValue<bool>("fill");
+		float radius = 30.f * static_cast<float>(mod->getSettingValue<double>("tap-scale"));
+		float stroke = static_cast<float>(mod->getSettingValue<double>("outline-stroke"));
+		float opacity = static_cast<float>(mod->getSettingValue<int64_t>("tap-opacity")) / 100.f;
+		auto color = mod->getSettingValue<ccColor3B>("tap-color");
 
-		m_draw = CCDrawNode::create();
-		this->addChild(m_draw);
-		this->scheduleUpdate();
-		this->update(0.f);
+		ccColor4F line = { color.r / 255.f, color.g / 255.f, color.b / 255.f, opacity };
+		ccColor4F fillColor = fill
+			? ccColor4F{ line.r, line.g, line.b, opacity * 0.4f }
+			: ccColor4F{ 0.f, 0.f, 0.f, 0.f };
+
+		auto draw = CCDrawNode::create();
+		draw->drawCircle({ 0.f, 0.f }, radius, fillColor, stroke, line, 48);
+		this->addChild(draw);
 		return true;
 	}
 
 public:
-	static TapCircle* create() {
-		auto ret = new TapCircle();
+	static TapIndicator* create() {
+		auto ret = new TapIndicator();
+		if (ret->init()) {
+			ret->autorelease();
+			return ret;
+		}
+		delete ret;
+		return nullptr;
+	}
+};
+
+// Logo "Tap" yang bisa digeser. Posisi awal: kiri bawah. Ketuk = buka pengaturan.
+class TapLogo : public CCLayer {
+protected:
+	bool m_moved = false;
+	CCPoint m_startTouch = { 0.f, 0.f };
+	CCPoint m_grab = { 0.f, 0.f };
+	float m_radius = 24.f;
+
+	bool init() {
+		if (!CCLayer::init()) return false;
+
+		auto label = CCLabelBMFont::create("Tap", "bigFont.fnt");
+		auto spr = CircleButtonSprite::create(
+			label, CircleBaseColor::Green, CircleBaseSize::Medium
+		);
+		spr->setScale(0.8f);
+		this->addChild(spr);
+
+		auto mod = Mod::get();
+		this->setPosition({
+			mod->getSavedValue<float>("logo-x", 45.f),
+			mod->getSavedValue<float>("logo-y", 45.f)
+		});
+
+		this->setTouchMode(kCCTouchesOneByOne);
+		this->setTouchEnabled(true);
+		this->scheduleUpdate();
+		return true;
+	}
+
+	void registerWithTouchDispatcher() override {
+		CCDirector::sharedDirector()->getTouchDispatcher()->addTargetedDelegate(this, -1000, true);
+	}
+
+	void savePosition() {
+		auto pos = this->getPosition();
+		Mod::get()->setSavedValue<float>("logo-x", pos.x);
+		Mod::get()->setSavedValue<float>("logo-y", pos.y);
+	}
+
+public:
+	static TapLogo* create() {
+		auto ret = new TapLogo();
 		if (ret->init()) {
 			ret->autorelease();
 			return ret;
@@ -44,44 +96,94 @@ public:
 	}
 
 	void update(float dt) override {
-		m_time += dt;
-		if (m_time >= m_duration) {
-			this->unscheduleUpdate();
-			this->removeFromParentAndCleanup(true);
-			return;
+		this->setVisible(Mod::get()->getSettingValue<bool>("show-logo"));
+	}
+
+	bool ccTouchBegan(CCTouch* touch, CCEvent*) override {
+		if (!this->isVisible()) return false;
+		auto loc = touch->getLocation();
+		if (ccpDistance(loc, this->getPosition()) > m_radius) return false;
+
+		m_moved = false;
+		m_startTouch = loc;
+		m_grab = this->getPosition() - loc;
+		return true;
+	}
+
+	void ccTouchMoved(CCTouch* touch, CCEvent*) override {
+		auto loc = touch->getLocation();
+		if (!m_moved && ccpDistance(loc, m_startTouch) > 8.f) m_moved = true;
+		if (!m_moved) return;
+
+		auto win = CCDirector::sharedDirector()->getWinSize();
+		auto pos = loc + m_grab;
+		pos.x = std::clamp(pos.x, m_radius, win.width - m_radius);
+		pos.y = std::clamp(pos.y, m_radius, win.height - m_radius);
+		this->setPosition(pos);
+	}
+
+	void ccTouchEnded(CCTouch*, CCEvent*) override {
+		if (m_moved) {
+			this->savePosition();
+		} else {
+			openSettingsPopup(Mod::get());
 		}
+	}
 
-		float p = m_time / m_duration;
-		float ease = 1.f - (1.f - p) * (1.f - p);
-		float radius = m_radius * (0.5f + 0.5f * ease);
-		float alpha = m_opacity * (1.f - p);
-
-		ccColor4F line = { m_color.r / 255.f, m_color.g / 255.f, m_color.b / 255.f, alpha };
-		ccColor4F fill = m_fill
-			? ccColor4F{ line.r, line.g, line.b, alpha * 0.4f }
-			: ccColor4F{ 0.f, 0.f, 0.f, 0.f };
-
-		m_draw->clear();
-		m_draw->drawCircle({ 0.f, 0.f }, radius, fill, m_stroke, line, 48);
+	void ccTouchCancelled(CCTouch*, CCEvent*) override {
+		if (m_moved) this->savePosition();
 	}
 };
+
+static std::unordered_map<int, Ref<TapIndicator>> s_taps;
 
 class $modify(TapDispatcher, CCTouchDispatcher) {
 	void touches(CCSet* touches, CCEvent* event, unsigned int type) {
 		CCTouchDispatcher::touches(touches, event, type);
 
-		if (type != CCTOUCHBEGAN) return;
-
-		auto scene = CCDirector::sharedDirector()->getRunningScene();
-		if (!scene) return;
+		auto overlay = OverlayManager::get();
 
 		for (auto it = touches->begin(); it != touches->end(); ++it) {
 			auto touch = static_cast<CCTouch*>(*it);
-			if (auto circle = TapCircle::create()) {
-				circle->setPosition(touch->getLocation());
-				scene->addChild(circle, 100000);
+			int id = touch->getID();
+			auto pos = touch->getLocation();
+			auto found = s_taps.find(id);
+
+			if (type == CCTOUCHBEGAN) {
+				if (found != s_taps.end()) {
+					found->second->removeFromParent();
+					s_taps.erase(found);
+				}
+				if (auto circle = TapIndicator::create()) {
+					circle->setPosition(pos);
+					overlay->addChild(circle, 9000);
+					s_taps[id] = circle;
+				}
+			} else if (type == CCTOUCHMOVED) {
+				if (found != s_taps.end()) found->second->setPosition(pos);
+			} else if (type == CCTOUCHENDED || type == CCTOUCHCANCELLED) {
+				if (found != s_taps.end()) {
+					found->second->removeFromParent();
+					s_taps.erase(found);
+				}
 			}
 		}
+	}
+};
+
+// Buat logo sekali saja; OverlayManager membuatnya tetap ada di semua layar (termasuk di dalam level)
+class $modify(TapMenuLayer, MenuLayer) {
+	bool init() {
+		if (!MenuLayer::init()) return false;
+
+		static bool created = false;
+		if (!created) {
+			created = true;
+			if (auto logo = TapLogo::create()) {
+				OverlayManager::get()->addChild(logo, 10000);
+			}
+		}
+		return true;
 	}
 };
 

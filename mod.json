@@ -1,0 +1,67 @@
+{
+	"geode": "4.0.0",
+	"gd": {
+		"win": "2.2074",
+		"android": "2.2074",
+		"mac": "2.2074",
+		"ios": "2.2074"
+	},
+	"id": "rafka.mobile-show-taps",
+	"name": "Mobile Show Taps",
+	"version": "v1.0.0",
+	"developer": "Rafka",
+	"description": "Menampilkan lingkaran di setiap titik layar yang di-tap.",
+	"settings": {
+		"fill": {
+			"type": "bool",
+			"name": "Fill",
+			"description": "Isi lingkaran tap dengan warna.",
+			"default": false
+		},
+		"tap-scale": {
+			"type": "float",
+			"name": "Tap Scale",
+			"description": "Ukuran lingkaran tap.",
+			"default": 1.0,
+			"min": 0.1,
+			"max": 5.0,
+			"control": {
+				"input": true,
+				"arrows": false,
+				"slider": false
+			}
+		},
+		"outline-stroke": {
+			"type": "float",
+			"name": "Outline Stroke",
+			"description": "Ketebalan garis tepi lingkaran.",
+			"default": 1.0,
+			"min": 0.0,
+			"max": 10.0,
+			"control": {
+				"input": true,
+				"arrows": false,
+				"slider": false
+			}
+		},
+		"tap-opacity": {
+			"type": "int",
+			"name": "Tap Opacity",
+			"description": "Opasitas lingkaran tap (0-100).",
+			"default": 100,
+			"min": 0,
+			"max": 100,
+			"control": {
+				"input": true,
+				"arrows": false,
+				"slider": false
+			}
+		},
+		"tap-color": {
+			"type": "color",
+			"name": "Tap Color",
+			"description": "Warna lingkaran tap.",
+			"default": "#FFFFFF"
+		}
+	}
+}

@@ -8,10 +8,16 @@
 	},
 	"id": "rafka.mobile-show-taps",
 	"name": "Mobile Show Taps",
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"developer": "Rafka",
 	"description": "Menampilkan lingkaran di setiap titik layar yang di-tap.",
 	"settings": {
+		"show-logo": {
+			"type": "bool",
+			"name": "Show Logo",
+			"description": "Tampilkan logo Tap yang bisa digeser (ketuk untuk membuka pengaturan).",
+			"default": true
+		},
 		"fill": {
 			"type": "bool",
 			"name": "Fill",
